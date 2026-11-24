@@ -64,6 +64,8 @@ func New(o Options) http.Handler {
 	private.HandleFunc("DELETE /api/books/{id}", s.handleDeleteBook)
 	private.HandleFunc("GET /api/books/{id}/file", s.handleBookFile)
 	private.HandleFunc("GET /api/books/{id}/text", s.handleBookText)
+	private.HandleFunc("GET /api/books/{id}/cover", s.handleGetCover)
+	private.HandleFunc("PUT /api/books/{id}/cover", s.handlePutCover)
 	private.HandleFunc("PUT /api/books/{id}/progress", s.handleProgress)
 
 	public.Handle("/api/", auth.Middleware(s.resolveToken, private))

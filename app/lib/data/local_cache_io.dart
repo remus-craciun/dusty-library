@@ -25,6 +25,8 @@ class FileCache implements LocalCache {
   File get _settings => File('${root.path}/settings.json');
   File get _pending => File('${root.path}/pending_progress.json');
   Directory get _books => Directory('${root.path}/books');
+  Directory get _covers => Directory('${root.path}/covers');
+  File _coverFile(int id) => File('${_covers.path}/$id.png');
   /// PDFs are kept as `<id>.pdf`; the extracted text of Word documents (a
   /// JSON object) as `<id>.json`.
   File bookFile(int id, {bool text = false}) => File('${_books.path}/$id.${text ? 'json' : 'pdf'}');
@@ -113,6 +115,37 @@ class FileCache implements LocalCache {
       if (id != null) ids.add(id);
     }
     return ids;
+  }
+
+  @override
+  Future<Uint8List?> readCover(int id) async {
+    final f = _coverFile(id);
+    return await f.exists() ? f.readAsBytes() : null;
+  }
+
+  @override
+  Future<void> writeCover(int id, Uint8List bytes) async {
+    await _covers.create(recursive: true);
+    final target = _coverFile(id);
+    final tmp = File('${target.path}.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    await tmp.rename(target.path);
+  }
+
+  @override
+  Future<void> deleteCover(int id) async {
+    final f = _coverFile(id);
+    if (await f.exists()) await f.delete();
+  }
+
+  @override
+  Future<void> pruneCovers(Set<int> keep) async {
+    if (!await _covers.exists()) return;
+    await for (final e in _covers.list()) {
+      final name = e.uri.pathSegments.last;
+      final id = int.tryParse(name.split('.').first);
+      if (id != null && !keep.contains(id)) await e.delete();
+    }
   }
 
   @override

@@ -343,6 +343,9 @@ class _BookGrid extends ConsumerStatefulWidget {
 class _BookGridState extends ConsumerState<_BookGrid> {
   final _query = TextEditingController();
 
+  /// Format filter; lasts while the library is open.
+  FormatFilter _format = FormatFilter.all;
+
   @override
   void dispose() {
     _query.dispose();
@@ -386,7 +389,15 @@ class _BookGridState extends ConsumerState<_BookGrid> {
     }
 
     final query = _query.text;
-    final books = onShelf.where((b) => bookMatchesQuery(b, query)).toList();
+    final sort = ref.watch(librarySortProvider);
+    // The format choice only shows when the shelf holds both kinds.
+    final mixed =
+        onShelf.any((b) => b.isText) && onShelf.any((b) => !b.isText);
+    final format = mixed ? _format : FormatFilter.all;
+    final books = sortBooks(
+      onShelf.where((b) => format.matches(b) && bookMatchesQuery(b, query)),
+      sort,
+    );
     final resume = query.trim().isEmpty ? continueReading(onShelf) : null;
     final theme = Theme.of(context);
 
@@ -413,6 +424,54 @@ class _BookGridState extends ConsumerState<_BookGrid> {
               isDense: true,
             ),
             onChanged: (_) => setState(() {}),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Row(
+            children: [
+              if (mixed)
+                SegmentedButton<FormatFilter>(
+                  segments: [
+                    for (final f in FormatFilter.values)
+                      ButtonSegment(value: f, label: Text(f.label)),
+                  ],
+                  selected: {format},
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onSelectionChanged: (v) => setState(() => _format = v.first),
+                ),
+              const Spacer(),
+              PopupMenuButton<LibrarySort>(
+                tooltip: 'Sort books',
+                initialValue: sort,
+                onSelected: (v) => ref.read(librarySortProvider.notifier).set(v),
+                itemBuilder: (_) => [
+                  for (final s in LibrarySort.values)
+                    CheckedPopupMenuItem(
+                      value: s,
+                      checked: s == sort,
+                      child: Text(s.label),
+                    ),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.sort, size: 20),
+                      const SizedBox(width: 6),
+                      Text(sort.label, style: theme.textTheme.labelLarge),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         if (resume != null)
@@ -442,7 +501,9 @@ class _BookGridState extends ConsumerState<_BookGrid> {
           child: books.isEmpty
               ? Center(
                   child: Text(
-                    'No books match “${query.trim()}”',
+                    query.trim().isEmpty
+                        ? 'No ${format.label} books on this shelf'
+                        : 'No books match “${query.trim()}”',
                     style: theme.textTheme.titleMedium,
                   ),
                 )

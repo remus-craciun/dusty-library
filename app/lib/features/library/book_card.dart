@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
+import 'book_cover.dart';
 
-/// Grid tile for a book: a generated "cover", title, author and a progress bar.
+/// Grid tile for a book: its cover (the first page of a PDF, or a generated
+/// one), title, author and a progress bar.
 class BookCard extends StatelessWidget {
   const BookCard({
     super.key,
@@ -43,19 +46,31 @@ class BookCard extends StatelessWidget {
                         colors: [coverColor, Color.lerp(coverColor, Colors.black, 0.35)!],
                       ),
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Align(
-                        alignment: Alignment.bottomLeft,
-                        child: Text(
-                          book.title,
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                            shadows: const [Shadow(blurRadius: 6, color: Colors.black54)],
-                          ),
+                  ),
+                  if (!book.isText) _CoverImage(book: book),
+                  // Darkens the bottom so the title stays readable on a cover.
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.45, 1],
+                        colors: [Colors.transparent, Colors.black54],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Align(
+                      alignment: Alignment.bottomLeft,
+                      child: Text(
+                        book.title,
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          shadows: const [Shadow(blurRadius: 6, color: Colors.black54)],
                         ),
                       ),
                     ),
@@ -144,5 +159,31 @@ class BookCard extends StatelessWidget {
       const Color(0xFF3C6B6B),
     ];
     return palette[title.hashCode.abs() % palette.length];
+  }
+}
+
+/// The cover image of a PDF, once it is available on this device or the
+/// server; nothing (the generated cover shows through) until then.
+class _CoverImage extends ConsumerWidget {
+  const _CoverImage({required this.book});
+
+  final Book book;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bytes = ref
+        .watch(bookCoverProvider((id: book.id, onServer: book.hasCover)))
+        .asData
+        ?.value;
+    if (bytes == null) return const SizedBox.shrink();
+    return Image.memory(
+      bytes,
+      fit: BoxFit.cover,
+      alignment: Alignment.topCenter,
+      gaplessPlayback: true,
+      // Grid tiles are about 200 points wide.
+      cacheWidth: coverWidth.toInt(),
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    );
   }
 }

@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const bookCols = `id, user_id, shelf_id, title, author, filename, format, size_bytes, page_count, current_page, page_offset, progress_updated_at, last_read_at, created_at, updated_at`
+const bookCols = `id, user_id, shelf_id, title, author, filename, format, size_bytes, page_count, current_page, page_offset, progress_updated_at, last_read_at, has_cover, created_at, updated_at`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -18,7 +18,7 @@ type rowScanner interface {
 func scanBook(r rowScanner) (*Book, error) {
 	var b Book
 	var progressAt, lastRead sql.NullString
-	if err := r.Scan(&b.ID, &b.UserID, &b.ShelfID, &b.Title, &b.Author, &b.Filename, &b.Format, &b.SizeBytes, &b.PageCount, &b.CurrentPage, &b.PageOffset, &progressAt, &lastRead, &b.CreatedAt, &b.UpdatedAt); err != nil {
+	if err := r.Scan(&b.ID, &b.UserID, &b.ShelfID, &b.Title, &b.Author, &b.Filename, &b.Format, &b.SizeBytes, &b.PageCount, &b.CurrentPage, &b.PageOffset, &progressAt, &lastRead, &b.HasCover, &b.CreatedAt, &b.UpdatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -154,6 +154,18 @@ func (s *Store) UpdateProgress(ctx context.Context, userID, id int64, currentPag
 	if _, err := s.db.ExecContext(ctx,
 		`UPDATE books SET current_page = ?, page_offset = ?, progress_updated_at = ?, last_read_at = ?, updated_at = ? WHERE user_id = ? AND id = ?`,
 		currentPage, pageOffset, updatedAt, updatedAt, now(), userID, id); err != nil {
+		return nil, err
+	}
+	return s.BookByID(ctx, userID, id)
+}
+
+// SetBookCover records whether a cover image is stored for the book.
+func (s *Store) SetBookCover(ctx context.Context, userID, id int64, has bool) (*Book, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE books SET has_cover = ?, updated_at = ? WHERE user_id = ? AND id = ?`, has, now(), userID, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := affectedOrNotFound(res); err != nil {
 		return nil, err
 	}
 	return s.BookByID(ctx, userID, id)

@@ -59,6 +59,7 @@ type Book struct {
 	PageOffset        float64 `json:"page_offset"`
 	ProgressUpdatedAt *string `json:"progress_updated_at"`
 	LastReadAt        *string `json:"last_read_at"`
+	HasCover          bool    `json:"has_cover"`
 	CreatedAt         string  `json:"created_at"`
 	UpdatedAt         string  `json:"updated_at"`
 }
