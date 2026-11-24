@@ -234,7 +234,7 @@ class LibraryRepository {
 
   /// Keeps [png] as the cover of [book] on this device and sends it to the
   /// server. Returns the updated book, or null if the server could not be
-  /// reached (the next open tries again).
+  /// reached or refused it (the next open tries again).
   Future<Book?> saveCover(Book book, Uint8List png) async {
     await cache.writeCover(book.id, png);
     try {
