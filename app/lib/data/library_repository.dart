@@ -243,6 +243,9 @@ class LibraryRepository {
       return updated;
     } on NetworkException {
       return null;
+    } on ApiException {
+      // E.g. a server from before covers existed: the book itself is fine.
+      return null;
     }
   }
 }
