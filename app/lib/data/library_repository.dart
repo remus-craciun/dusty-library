@@ -92,6 +92,7 @@ class LibraryRepository {
           downloaded.remove(id);
         }
       }
+      await cache.pruneCovers(books.map((b) => b.id).toSet());
       await cache.writeLibrary(
         LibrarySnapshot(shelves: shelves, books: books, savedAt: DateTime.now()),
       );
@@ -212,6 +213,40 @@ class LibraryRepository {
   Future<void> deleteBook(int id) async {
     await api.deleteBook(id);
     await cache.deleteBook(id);
+    await cache.deleteCover(id);
+  }
+
+  /// The cover of book [id]: the copy on this device, else the server's
+  /// ([onServer]: the book has one there), kept for next time. Null if none.
+  Future<Uint8List?> cover(int id, {required bool onServer}) async {
+    final local = await cache.readCover(id);
+    if (local != null || !onServer) return local;
+    try {
+      final bytes = await api.getCover(id);
+      await cache.writeCover(id, bytes);
+      return bytes;
+    } on NetworkException {
+      return null;
+    } on ApiException {
+      return null;
+    }
+  }
+
+  /// Keeps [png] as the cover of [book] on this device and sends it to the
+  /// server. Returns the updated book, or null if the server could not be
+  /// reached or refused it (the next open tries again).
+  Future<Book?> saveCover(Book book, Uint8List png) async {
+    await cache.writeCover(book.id, png);
+    try {
+      final updated = await api.putCover(book.id, png);
+      await _updateCachedBook(updated);
+      return updated;
+    } on NetworkException {
+      return null;
+    } on ApiException {
+      // E.g. a server from before covers existed: the book itself is fine.
+      return null;
+    }
   }
 }
 

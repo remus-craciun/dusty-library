@@ -4,8 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../core/api_client.dart';
+import '../../core/server_config.dart';
 import '../../data/library_repository.dart';
 import '../../data/models.dart';
+import 'book_cover.dart';
+import 'library_query.dart';
 import 'upload_dialog.dart';
 
 /// Shelf selection in the library screen. [id] `null` means all books. Until
@@ -20,6 +23,24 @@ class SelectedShelf extends Notifier<ShelfSelection> {
 }
 
 final selectedShelfProvider = NotifierProvider<SelectedShelf, ShelfSelection>(SelectedShelf.new);
+
+/// Order of the library grid. A per-device preference.
+class LibrarySortNotifier extends Notifier<LibrarySort> {
+  static const _key = 'library_sort';
+
+  @override
+  LibrarySort build() =>
+      LibrarySort.parse(ref.read(sharedPrefsProvider).getString(_key));
+
+  Future<void> set(LibrarySort sort) async {
+    state = sort;
+    await ref.read(sharedPrefsProvider).setString(_key, sort.name);
+  }
+}
+
+final librarySortProvider = NotifierProvider<LibrarySortNotifier, LibrarySort>(
+  LibrarySortNotifier.new,
+);
 
 /// Source of truth for shelves and books in the UI.
 class LibraryNotifier extends AsyncNotifier<LibraryData> {
@@ -122,11 +143,17 @@ class LibraryNotifier extends AsyncNotifier<LibraryData> {
     UploadProgress? progress,
   }) async {
     var pageCount = 0;
+    Uint8List? cover;
     if (filename.toLowerCase().endsWith('.pdf')) {
       progress?.setStage(UploadStage.counting);
       try {
         final doc = await PdfDocument.openData(bytes, sourceName: filename);
         pageCount = doc.pages.length;
+        try {
+          cover = await renderPdfCover(doc);
+        } catch (_) {
+          // No cover; the reader tries again when the book is opened.
+        }
         await doc.dispose();
       } catch (_) {
         // Unreadable locally; the reader will report the count once it opens.
@@ -134,7 +161,7 @@ class LibraryNotifier extends AsyncNotifier<LibraryData> {
     }
     final cleanTitle = (title ?? '').trim();
     progress?.setStage(UploadStage.uploading);
-    final book = await _repo.api.uploadBook(
+    var book = await _repo.api.uploadBook(
       filename: filename,
       bytes: bytes,
       title: cleanTitle.isEmpty ? titleFromFilename(filename) : cleanTitle,
@@ -144,6 +171,7 @@ class LibraryNotifier extends AsyncNotifier<LibraryData> {
       onProgress: progress?.setFraction,
     );
     progress?.setStage(UploadStage.processing);
+    if (cover != null) book = await _repo.saveCover(book, cover) ?? book;
     // Keep a freshly uploaded PDF so it can be read offline immediately. A
     // Word document is read from the text the server extracted, which is
     // fetched (and cached) when the book is first opened.
@@ -163,6 +191,19 @@ class LibraryNotifier extends AsyncNotifier<LibraryData> {
     final updated = await _repo.saveProgress(latest, page, pageOffset);
     _replaceBook(updated);
     return updated;
+  }
+
+  /// Gives a PDF that has no cover yet one drawn from its first page, for
+  /// books uploaded before covers existed. Called when the book is opened.
+  Future<void> ensureCover(Book book, Uint8List pdfBytes) async {
+    if (book.isText || book.hasCover) return;
+    final cover =
+        await _repo.cache.readCover(book.id) ??
+        await renderPdfCoverFromBytes(pdfBytes, book.filename);
+    if (cover == null) return;
+    final updated = await _repo.saveCover(book, cover);
+    ref.invalidate(bookCoverProvider((id: book.id, onServer: false)));
+    if (updated != null) _replaceBook(updated);
   }
 
   // --- offline copies ------------------------------------------------------

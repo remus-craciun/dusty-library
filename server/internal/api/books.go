@@ -395,7 +395,7 @@ func (s *Server) handleDeleteBook(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	for _, p := range []string{s.bookPath(id, b.Format), s.bookTextPath(id)} {
+	for _, p := range []string{s.bookPath(id, b.Format), s.bookTextPath(id), s.coverPath(id)} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			s.log.Warn("remove book file", "id", id, "path", p, "err", err)
 		}

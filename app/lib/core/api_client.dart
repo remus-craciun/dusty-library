@@ -281,6 +281,22 @@ class ApiClient {
             as Map<String, dynamic>,
       );
 
+  /// Stores [png] as the cover of a book and returns the updated book.
+  Future<Book> putCover(int id, Uint8List png) async {
+    final headers = _headers(json: false)..['Content-Type'] = 'image/png';
+    final res = await _send(
+      () => _client.put(_uri('/api/books/$id/cover'), headers: headers, body: png),
+      timeout: _transferTimeout,
+    );
+    return Book.fromJson(_json(res) as Map<String, dynamic>);
+  }
+
+  /// The cover image of a book.
+  Future<Uint8List> getCover(int id) async => (await _send(
+    () => _client.get(_uri('/api/books/$id/cover'), headers: _headers(json: false)),
+    timeout: _transferTimeout,
+  )).bodyBytes;
+
   /// Downloads what the reader needs for a book, reporting progress in 0..1
   /// when the size is known: the PDF bytes, or for Word documents ([text])
   /// the extracted paragraphs as JSON (see [decodeBookText]).

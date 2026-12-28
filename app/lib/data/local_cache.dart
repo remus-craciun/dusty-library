@@ -80,6 +80,15 @@ abstract class LocalCache {
   Future<void> deleteBook(int id);
   Future<Set<int>> downloadedBookIds();
 
+  /// Cover thumbnails, kept apart from downloaded books: removing a download
+  /// keeps the cover.
+  Future<Uint8List?> readCover(int id);
+  Future<void> writeCover(int id, Uint8List bytes);
+  Future<void> deleteCover(int id);
+
+  /// Removes covers of books not in [keep] (deleted elsewhere).
+  Future<void> pruneCovers(Set<int> keep);
+
   Future<List<PendingProgress>> readPending();
   Future<void> writePending(List<PendingProgress> items);
 

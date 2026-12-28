@@ -10,6 +10,7 @@ class MemoryCache implements LocalCache {
   LibrarySnapshot? _library;
   ReaderSettings? _settings;
   final Map<int, Uint8List> _books = {};
+  final Map<int, Uint8List> _covers = {};
   List<PendingProgress> _pending = [];
 
   @override
@@ -45,6 +46,19 @@ class MemoryCache implements LocalCache {
   Future<Set<int>> downloadedBookIds() async => _books.keys.toSet();
 
   @override
+  Future<Uint8List?> readCover(int id) async => _covers[id];
+
+  @override
+  Future<void> writeCover(int id, Uint8List bytes) async => _covers[id] = bytes;
+
+  @override
+  Future<void> deleteCover(int id) async => _covers.remove(id);
+
+  @override
+  Future<void> pruneCovers(Set<int> keep) async =>
+      _covers.removeWhere((id, _) => !keep.contains(id));
+
+  @override
   Future<List<PendingProgress>> readPending() async => List.of(_pending);
 
   @override
@@ -56,6 +70,7 @@ class MemoryCache implements LocalCache {
     _library = null;
     _settings = null;
     _books.clear();
+    _covers.clear();
     _pending = [];
   }
 }

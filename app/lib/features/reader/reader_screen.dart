@@ -134,6 +134,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           .openBook(book, onProgress: (p) => _downloadProgress.value = p);
       final text = book.isText ? decodeBookText(bytes) : null;
       ref.read(libraryProvider.notifier).markDownloaded(widget.bookId);
+      if (!book.isText && !book.hasCover) {
+        unawaited(ref.read(libraryProvider.notifier).ensureCover(
+          book,
+          // A copy: the viewer keeps using these bytes, and a document opened
+          // on the web may take over the buffer it is given.
+          Uint8List.fromList(bytes),
+        ).catchError((Object _) {}));
+      }
       if (mounted) {
         setState(() {
           _bytes = bytes;

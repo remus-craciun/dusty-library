@@ -496,3 +496,50 @@ func TestBookTextNotesAndUpgrade(t *testing.T) {
 		t.Fatalf("v2 upgrade: %+v", text)
 	}
 }
+
+func TestBookCover(t *testing.T) {
+	e := newEnv(t)
+	e.register()
+	b := e.upload("Covered", 3)
+	if b.HasCover {
+		t.Fatal("new book should have no cover")
+	}
+	path := fmt.Sprintf("/api/books/%d/cover", b.ID)
+	if res := e.do("GET", path, nil, nil); res.StatusCode != 404 {
+		t.Fatalf("missing cover: status %d", res.StatusCode)
+	}
+
+	// Not an image.
+	if res := e.do("PUT", path, bytes.NewBufferString("hello"), nil); res.StatusCode != 415 {
+		t.Fatalf("text cover: status %d", res.StatusCode)
+	}
+	// Too large.
+	big := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, maxCoverBytes)...)
+	if res := e.do("PUT", path, bytes.NewBuffer(big), nil); res.StatusCode != 413 {
+		t.Fatalf("big cover: status %d", res.StatusCode)
+	}
+
+	png := append([]byte("\x89PNG\r\n\x1a\n"), []byte("fake image data")...)
+	var updated store.Book
+	if res := e.do("PUT", path, bytes.NewBuffer(png), &updated); res.StatusCode != 200 || !updated.HasCover {
+		t.Fatalf("put cover: status %d, has_cover %v", res.StatusCode, updated.HasCover)
+	}
+	var listed []store.Book
+	e.do("GET", "/api/books", nil, &listed)
+	if len(listed) != 1 || !listed[0].HasCover {
+		t.Fatalf("listed book has_cover = %v", listed)
+	}
+
+	res := e.do("GET", path, nil, nil)
+	raw, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !bytes.Equal(raw, png) || res.Header.Get("Content-Type") != "image/png" {
+		t.Fatalf("get cover: status %d, type %q, %d bytes", res.StatusCode, res.Header.Get("Content-Type"), len(raw))
+	}
+
+	// Deleting the book removes the cover file.
+	e.do("DELETE", fmt.Sprintf("/api/books/%d", b.ID), nil, nil)
+	if _, err := os.Stat(filepath.Join(e.booksDir, fmt.Sprintf("%d.cover", b.ID))); !os.IsNotExist(err) {
+		t.Fatalf("cover file still there: %v", err)
+	}
+}

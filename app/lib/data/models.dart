@@ -70,6 +70,7 @@ class Book {
     this.pageOffset = 0,
     this.progressUpdatedAt,
     this.lastReadAt,
+    this.hasCover = false,
     required this.createdAt,
   });
 
@@ -91,6 +92,10 @@ class Book {
   final double pageOffset;
   final DateTime? progressUpdatedAt;
   final DateTime? lastReadAt;
+
+  /// Whether the server has a cover image for the book (drawn from the first
+  /// page of a PDF).
+  final bool hasCover;
   final DateTime createdAt;
 
   /// Fraction read in 0..1. Zero when the page count is unknown.
@@ -115,6 +120,7 @@ class Book {
     pageOffset: ((j['page_offset'] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0).toDouble(),
     progressUpdatedAt: _date(j['progress_updated_at']),
     lastReadAt: _date(j['last_read_at']),
+    hasCover: j['has_cover'] == true,
     createdAt: _date(j['created_at']) ?? DateTime.now(),
   );
 
@@ -131,6 +137,7 @@ class Book {
     'page_offset': pageOffset,
     'progress_updated_at': progressUpdatedAt?.toUtc().toIso8601String(),
     'last_read_at': lastReadAt?.toUtc().toIso8601String(),
+    'has_cover': hasCover,
     'created_at': createdAt.toUtc().toIso8601String(),
   };
 
@@ -143,6 +150,7 @@ class Book {
     double? pageOffset,
     DateTime? progressUpdatedAt,
     DateTime? lastReadAt,
+    bool? hasCover,
   }) => Book(
     id: id,
     shelfId: shelfId ?? this.shelfId,
@@ -156,6 +164,7 @@ class Book {
     pageOffset: pageOffset ?? this.pageOffset,
     progressUpdatedAt: progressUpdatedAt ?? this.progressUpdatedAt,
     lastReadAt: lastReadAt ?? this.lastReadAt,
+    hasCover: hasCover ?? this.hasCover,
     createdAt: createdAt,
   );
 }

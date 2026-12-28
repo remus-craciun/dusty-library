@@ -1,25 +1,43 @@
 # Dusty Library
 
-A self-hosted PDF book reader. A single Go binary serves a JSON API backed by
-SQLite and the Flutter web client; the same Flutter code builds the Android and
-iOS apps.
+A self-hosted reader for PDF books and Word documents. A single Go binary
+serves a JSON API backed by SQLite and the Flutter web client; the same Flutter
+code builds the Android and iOS apps.
 
 Features
 
-- Upload PDF books from the app (mobile or web).
+- Upload PDF books and Word documents (`.docx`, `.doc`) from the app (mobile
+  or web). The server extracts the text of Word documents, with their headings
+  and footnotes; PDFs stay as they are.
 - Read online, or offline on mobile after a download. The reading position
-  (the page and how far down it) is kept and synced across devices.
-- Eye-friendly reader: text size (zoom) and page colour filters, including an
-  "old paper" tint that mimics a faded paperback page, sepia and dark.
-- Focus mode (toolbar button or reading settings): the blank page margins are
-  trimmed so the paragraphs fill the whole width of the screen, pages flow as
-  one continuous sheet. The setting is per device. Edge taps (also in reading settings) move one screen
-  back or forward when you tap the left or right 20% of the page. On the web,
-  the arrow keys scroll the page.
-- The screen stays on (no auto-lock) while a book is open.
-- Progress bar per book in the library.
+  is kept and synced across devices.
+- Library:
+  - Covers drawn from the first page of each PDF, shared by all devices.
+    Word documents get a generated cover.
+  - Search by title or author.
+  - Sort by recently read, recently added, title, author or progress. The
+    choice is kept per device.
+  - When a shelf holds both kinds, filter by PDF or Word.
+  - A "continue reading" shortcut and a progress bar per book.
 - Shelves: `Active` and `Completed` are built in; create, rename and delete your
   own shelves.
+- PDF reader:
+  - Text size (zoom).
+  - Page colour filters: plain, an "old paper" tint that mimics a faded
+    paperback page, sepia and dark.
+  - Focus mode: the blank page margins are trimmed so the paragraphs fill the
+    whole width of the screen, and pages flow as one continuous sheet.
+- Word reader: the text is laid out in pages that fit the screen, with no
+  scrolling, and is re-laid out on resize or a text-size change. Notes go at
+  the bottom of the page that refers to them, and chapter titles get their own
+  page.
+- In both readers:
+  - Contents (outline) sheet, find in book, and word lookup with translation.
+  - Turn pages with edge taps (the left or right 20% of the screen), swipes or
+    the arrow keys. Page turns are animated unless "Page animation" is off.
+- Eye breaks (optional, 20-20-20 rule): after a set reading time the page is
+  blurred behind a short countdown. Time away from the app counts as a break.
+- The screen stays on (no auto-lock) while a book is open.
 - Single-account server: registration is only possible while no account exists;
   afterwards only login is offered. Mobile asks for the server address first;
   the web client uses the origin it was served from. You stay signed in until
@@ -84,8 +102,8 @@ Server configuration (flags win over environment variables; `make dev` and
 | Flag          | Env                      | Default     | Meaning                        |
 | ------------- | ------------------------ | ----------- | ------------------------------ |
 | `-addr`       | `DUSTY_ADDR`             | `:8080`     | Listen address                 |
-| `-data`       | `DUSTY_DATA_DIR`         | `./data`    | SQLite DB and PDFs             |
-| `-max-upload` | `DUSTY_MAX_UPLOAD_BYTES` | `536870912` | Maximum PDF size in bytes      |
+| `-data`       | `DUSTY_DATA_DIR`         | `./data`    | SQLite DB and book files       |
+| `-max-upload` | `DUSTY_MAX_UPLOAD_BYTES` | `536870912` | Maximum upload size in bytes   |
 
 Open `http://<server>:8080/` in a browser for the web client. On first visit
 you will be asked to create the account; afterwards the same page shows the
@@ -110,7 +128,7 @@ Docker Buildx plugin on the server that runs the build.
    | `DUSTY_DATA_DIR` | `/data` |
    | `DUSTY_MAX_UPLOAD_BYTES` | `536870912` |
 
-6. Under **Persistent Storage**, add a volume mount named `dusty-data` with destination `/data`. Leave the source path empty so Coolify creates a Docker volume. The SQLite database and uploaded PDFs live there; without this mount a redeploy wipes the library.
+6. Under **Persistent Storage**, add a volume mount named `dusty-data` with destination `/data`. Leave the source path empty so Coolify creates a Docker volume. The SQLite database and uploaded books live there; without this mount a redeploy wipes the library.
 7. Optional health check path: `/api/status`.
 8. Deploy. The first web build downloads Flutter and compiles the client, so the first deployment takes several minutes. When it is up, open the domain and create the account.
 
@@ -158,14 +176,18 @@ All endpoints are under `/api` and return JSON. Everything except `status`,
 | PATCH/DELETE | `/api/shelves/{id}`  | Rename / delete custom shelves (built-ins are fixed) |
 | GET/POST | `/api/books`             | List / upload (`multipart`: file, title, page_count, shelf_id) |
 | GET/PATCH/DELETE | `/api/books/{id}` | Book details / move, rename, set page count / delete |
-| GET    | `/api/books/{id}/file`     | PDF bytes (range requests supported)                 |
+| GET    | `/api/books/{id}/file`     | The uploaded file (range requests supported)         |
+| GET    | `/api/books/{id}/text`     | Extracted text of a Word document: paragraphs, headings, notes |
+| GET/PUT | `/api/books/{id}/cover`   | Cover image (PUT body: PNG, JPEG or WebP, up to 2 MB); sets `has_cover` |
 | PUT    | `/api/books/{id}/progress` | `{current_page, page_offset, updated_at}`; `page_offset` is 0..1 down the page. Last write (by timestamp) wins |
 
 Any other path serves the embedded Flutter web build with SPA fallback.
 
 ## Data
 
-`DUSTY_DATA_DIR` contains `dusty.db` (SQLite, WAL mode) and `books/<id>.pdf`.
+`DUSTY_DATA_DIR` contains `dusty.db` (SQLite, WAL mode) and, under `books/`,
+each book's uploaded file (`<id>.pdf`, `<id>.docx` or `<id>.doc`), the
+extracted text of Word documents (`<id>.json`) and covers (`<id>.cover`).
 Back up the whole directory.
 
 Login tokens are opaque random values stored hashed in the `sessions` table.
